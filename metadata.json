@@ -1,0 +1,6 @@
+{
+  "name": "TalkMate AI",
+  "description": "Speak any language, connect with everyone. A multilingual translation and communication assistant with tone refinement, grammar correction, voice input, and cloud-synced history.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

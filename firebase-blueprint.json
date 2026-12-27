@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "TranslationRecord": {
+      "title": "Translation Record",
+      "description": "A saved translation entry belonging to an authenticated TalkMate AI user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who created this translation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceText": {
+          "type": "string",
+          "description": "Original input text entered by the user.",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "translatedText": {
+          "type": "string",
+          "description": "Translated output text (optionally refined for tone).",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "correctedSourceText": {
+          "type": "string",
+          "description": "Optional grammar-corrected version of the source text.",
+          "maxLength": 5000
+        },
+        "sourceLang": {
+          "type": "string",
+          "description": "Requested source language code or 'auto'.",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z\\-]+$"
+        },
+        "detectedSourceLang": {
+          "type": "string",
+          "description": "Detected source language code when auto-detection ran.",
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z\\-]*$"
+        },
+        "targetLang": {
+          "type": "string",
+          "description": "Target language code.",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z\\-]+$"
+        },
+        "tone": {
+          "type": "string",
+          "description": "Tone preset selected for the translation.",
+          "enum": ["neutral", "formal", "casual", "professional", "friendly"]
+        },
+        "isFavourite": {
+          "type": "boolean",
+          "description": "Whether the user bookmarked this translation."
+        },
+        "usedGrammarFix": {
+          "type": "boolean",
+          "description": "Whether grammar correction was applied."
+        },
+        "usedToneRefinement": {
+          "type": "boolean",
+          "description": "Whether Gemini tone refinement was applied."
+        },
+        "provider": {
+          "type": "string",
+          "description": "Backend service combination used to produce this translation.",
+          "enum": ["gemini", "google-translate", "google-translate+gemini"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the translation was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "sourceText",
+        "translatedText",
+        "sourceLang",
+        "targetLang",
+        "tone",
+        "isFavourite",
+        "usedGrammarFix",
+        "usedToneRefinement",
+        "provider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "User Preferences",
+      "description": "Saved default workspace preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultSourceLang": {
+          "type": "string",
+          "description": "Preferred default source language code or 'auto'.",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z\\-]+$"
+        },
+        "defaultTargetLang": {
+          "type": "string",
+          "description": "Preferred default target language code.",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z\\-]+$"
+        },
+        "defaultTone": {
+          "type": "string",
+          "description": "Preferred default translation tone.",
+          "enum": ["neutral", "formal", "casual", "professional", "friendly"]
+        },
+        "speechRate": {
+          "type": "number",
+          "description": "Preferred text-to-speech playback rate (0.7 to 1.5)."
+        },
+        "autoReadAloud": {
+          "type": "boolean",
+          "description": "Whether translated text is automatically read aloud after translating."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when preferences were last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "defaultSourceLang",
+        "defaultTargetLang",
+        "defaultTone",
+        "speechRate",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/translations/{translationId}": {
+      "schema": {
+        "$ref": "#/entities/TranslationRecord"
+      },
+      "description": "Per-user translation history and favourites. Strictly owner-scoped."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": {
+        "$ref": "#/entities/UserPreferences"
+      },
+      "description": "Per-user workspace preferences document (prefId = 'default'). Strictly owner-scoped."
+    }
+  }
+}

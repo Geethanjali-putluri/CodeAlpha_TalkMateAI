@@ -1,0 +1,217 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Security Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidLangCode(code) {
+      return code is string && code.size() >= 2 && code.size() <= 16 && code.matches('^[a-zA-Z\\-]+$');
+    }
+
+    function isValidOptionalLangCode(code) {
+      return code is string && code.size() <= 16 && code.matches('^[a-zA-Z\\-]*$');
+    }
+
+    function isValidTone(tone) {
+      return tone in ['neutral', 'formal', 'casual', 'professional', 'friendly'];
+    }
+
+    function isValidProvider(provider) {
+      return provider in ['gemini', 'google-translate', 'google-translate+gemini'];
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidTranslation(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'sourceText',
+          'translatedText',
+          'sourceLang',
+          'targetLang',
+          'tone',
+          'isFavourite',
+          'usedGrammarFix',
+          'usedToneRefinement',
+          'provider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'sourceText',
+          'translatedText',
+          'correctedSourceText',
+          'sourceLang',
+          'detectedSourceLang',
+          'targetLang',
+          'tone',
+          'isFavourite',
+          'usedGrammarFix',
+          'usedToneRefinement',
+          'provider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.sourceText is string
+        && data.sourceText.size() >= 1
+        && data.sourceText.size() <= 5000
+        && data.translatedText is string
+        && data.translatedText.size() >= 1
+        && data.translatedText.size() <= 10000
+        && (!('correctedSourceText' in data) || (data.correctedSourceText is string && data.correctedSourceText.size() <= 5000))
+        && isValidLangCode(data.sourceLang)
+        && (!('detectedSourceLang' in data) || isValidOptionalLangCode(data.detectedSourceLang))
+        && isValidLangCode(data.targetLang)
+        && isValidTone(data.tone)
+        && data.isFavourite is bool
+        && data.usedGrammarFix is bool
+        && data.usedToneRefinement is bool
+        && isValidProvider(data.provider)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'defaultSourceLang',
+          'defaultTargetLang',
+          'defaultTone',
+          'speechRate',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'defaultSourceLang',
+          'defaultTargetLang',
+          'defaultTone',
+          'speechRate',
+          'autoReadAloud',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidLangCode(data.defaultSourceLang)
+        && isValidLangCode(data.defaultTargetLang)
+        && isValidTone(data.defaultTone)
+        && (data.speechRate is int || data.speechRate is float)
+        && data.speechRate >= 0.7
+        && data.speechRate <= 1.5
+        && (!('autoReadAloud' in data) || data.autoReadAloud is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Per-User Translation History & Favourites ----------
+    match /users/{userId}/translations/{translationId} {
+      allow get: if isValidId(userId)
+        && isValidId(translationId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isValidId(userId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(translationId)
+        && isOwner(userId)
+        && isValidTranslation(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: toggle favourite or refine translation text/tone without mutating ownerId/createdAt
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(translationId)
+        && isValidTranslation(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isFavourite', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'translatedText',
+            'tone',
+            'usedToneRefinement',
+            'provider',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId)
+        && isValidId(translationId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- Per-User Workspace Preferences ----------
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isValidId(userId)
+        && prefId == 'default'
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && prefId == 'default'
+        && isOwner(userId)
+        && isValidPreferences(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && prefId == 'default'
+        && isValidPreferences(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultSourceLang',
+          'defaultTargetLang',
+          'defaultTone',
+          'speechRate',
+          'autoReadAloud',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && prefId == 'default'
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
